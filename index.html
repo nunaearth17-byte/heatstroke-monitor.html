@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Heatstroke Monitor — iPad Import & Chart</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131a26;
+      --border: #243044;
+      --text: #e6edf7;
+      --muted: #8fa1bc;
+      --accent: #38bdf8;
+      --adj: #fb7185;
+      --raw: #60a5fa;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 1.35rem; margin: 0; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin: 2px 0 0; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    textarea {
+      width: 100%;
+      height: 140px;
+      background: #0d131d;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85rem;
+      resize: vertical;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+      align-items: center;
+    }
+    button, .file-label {
+      background: var(--accent);
+      color: #06101b;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    button.secondary, .file-label {
+      background: #1f2a3d;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    input[type="file"] { display: none; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat {
+      background: #0d131d;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .stat .label { color: var(--muted); font-size: 0.8rem; }
+    .stat .value { font-size: 1.4rem; font-weight: 700; margin-top: 4px; }
+    .stat .sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .chart-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: #0d131d;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    canvas { width: 100%; height: 280px; display: block; }
+    .legend {
+      display: flex;
+      gap: 16px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .NORMAL { background: rgba(52,211,153,0.15); color: var(--ok); }
+    .WARN { background: rgba(251,191,36,0.15); color: var(--warn); }
+    .DANGER { background: rgba(248,113,113,0.15); color: var(--danger); }
+    .empty { color: var(--muted); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Heatstroke Monitor — iPad Import & Chart</h1>
+        <p class="subtitle">วางข้อความ Log หรือเลือกไฟล์ .txt จาก nRF Connect เพื่อสรุปค่าและวาดกราฟ</p>
+      </div>
+    </header>
+
+    <div class="card">
+      <textarea id="logInput" placeholder='วาง Log เช่น&#10;3:58:51.645 Notification received... "RAW:23.1,ADJ:25.6,ST:NORMAL"&#10;หรือ&#10;RAW:23.1,ADJ:25.6,ST:NORMAL'></textarea>
+      <div class="actions">
+        <button onclick="analyzeLog()">วิเคราะห์ Log</button>
+        <label class="file-label">
+          นำเข้าไฟล์ .txt
+          <input type="file" id="fileInput" accept=".txt,.csv,.log" onchange="loadFile(event)" />
+        </label>
+        <button class="secondary" onclick="loadSample()">จำลองข้อมูล</button>
+        <button class="secondary" onclick="clearAll()">ล้างค่า</button>
+      </div>
+    </div>
+
+    <div class="stats" id="stats">
+      <div class="stat"><div class="label">จำนวนข้อมูล</div><div class="value" id="stCount">-</div></div>
+      <div class="stat"><div class="label">ADJ เฉลี่ย (Avg)</div><div class="value" id="stAvg" style="color:var(--adj)">-</div></div>
+      <div class="stat"><div class="label">ADJ สูงสุด (Peak)</div><div class="value" id="stMax" style="color:var(--danger)">-</div></div>
+      <div class="stat"><div class="label">ADJ ต่ำสุด (Min)</div><div class="value" id="stMin" style="color:var(--accent)">-</div></div>
+      <div class="stat"><div class="label">WARN / DANGER</div><div class="value" id="stAlert">-</div></div>
+    </div>
+
+    <div class="card">
+      <div class="chart-wrap">
+        <canvas id="chart" width="880" height="280"></canvas>
+      </div>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--adj)"></span>ADJ (°C) — อุณหภูมิชดเชย</span>
+        <span><span class="dot" style="background:var(--raw)"></span>RAW (°C) — อุณหภูมิดิบ</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:600; margin-bottom:10px;">รายการล่าสุด (แสดงสูงสุด 50 จุด)</div>
+      <div id="tableWrap" class="empty">ยังไม่มีข้อมูล กรุณาวาง Log หรือกด "จำลองข้อมูล"</div>
+    </div>
+  </div>
+
+  <script>
+    function parseLog(text) {
+      const lines = text.split(/\r?\n/);
+      const data = [];
+      const regex = /RAW:([0-9.]+),ADJ:([0-9.]+),ST:([A-Z]+)/i;
+      const timeRegex = /(\d{1,2}:\d{2}:\d{2}(?:\.\d+)?)/;
+
+      for (const line of lines) {
+        const match = line.match(regex);
+        if (!match) continue;
+        const tMatch = line.match(timeRegex);
+        data.push({
+          time: tMatch ? tMatch[1] : `#${data.length + 1}`,
+          raw: parseFloat(match[1]),
+          adj: parseFloat(match[2]),
+          st: match[3].toUpperCase()
+        });
+      }
+      return data;
+    }
+
+    function analyzeLog() {
+      const text = document.getElementById('logInput').value;
+      const data = parseLog(text);
+      if (data.length === 0) {
+        alert('ไม่พบบรรทัดที่มีรูปแบบ RAW:...,ADJ:...,ST:... ในข้อความที่วางครับ');
+        return;
+      }
+
+      const adjs = data.map(d => d.adj);
+      const avg = adjs.reduce((a, b) => a + b, 0) / adjs.length;
+      const max = Math.max(...adjs);
+      const min = Math.min(...adjs);
+      const warnCount = data.filter(d => d.st === 'WARN').length;
+      const dangerCount = data.filter(d => d.st === 'DANGER').length;
+
+      document.getElementById('stCount').textContent = data.length;
+      document.getElementById('stAvg').textContent = avg.toFixed(1) + ' °C';
+      document.getElementById('stMax').textContent = max.toFixed(1) + ' °C';
+      document.getElementById('stMin').textContent = min.toFixed(1) + ' °C';
+      document.getElementById('stAlert').textContent = `${warnCount} / ${dangerCount}`;
+
+      drawChart(data);
+      renderTable(data);
+    }
+
+    function drawChart(data) {
+      const canvas = document.getElementById('chart');
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width;
+      const H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const pad = { top: 20, right: 20, bottom: 32, left: 48 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      const allVals = data.flatMap(d => [d.raw, d.adj]);
+      const minV = Math.floor(Math.min(...allVals) - 1);
+      const maxV = Math.ceil(Math.max(...allVals) + 1);
+      const range = Math.max(1, maxV - minV);
+
+      const xOf = i => data.length === 1 ? pad.left + plotW / 2 : pad.left + (i / (data.length - 1)) * plotW;
+      const yOf = v => pad.top + (1 - (v - minV) / range) * plotH;
+
+      // Grid & Y labels
+      ctx.strokeStyle = '#243044';
+      ctx.fillStyle = '#8fa1bc';
+      ctx.font = '12px sans-serif';
+      ctx.lineWidth = 1;
+      const steps = 5;
+      for (let s = 0; s <= steps; s++) {
+        const val = minV + (range / steps) * s;
+        const y = yOf(val);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(W - pad.right, y);
+        ctx.stroke();
+        ctx.fillText(val.toFixed(1), 6, y + 4);
+      }
+
+      // Draw line helper
+      function plotLine(key, color) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        data.forEach((d, i) => {
+          const x = xOf(i);
+          const y = yOf(d[key]);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      plotLine('raw', '#60a5fa');
+      plotLine('adj', '#fb7185');
+
+      // X labels (first, mid, last)
+      ctx.fillStyle = '#8fa1bc';
+      if (data.length > 0) {
+        ctx.fillText(data[0].time, pad.left, H - 10);
+        if (data.length > 2) {
+          const mid = Math.floor(data.length / 2);
+          ctx.fillText(data[mid].time, xOf(mid) - 20, H - 10);
+        }
+        if (data.length > 1) {
+          const last = data[data.length - 1].time;
+          ctx.fillText(last, W - pad.right - 50, H - 10);
+        }
+      }
+    }
+
+    function renderTable(data) {
+      const slice = data.slice(-50).reverse();
+      let html = '<table><thead><tr><th>เวลา / ลำดับ</th><th>RAW (°C)</th><th>ADJ (°C)</th><th>สถานะ</th></tr></thead><tbody>';
+      for (const d of slice) {
+        html += `<tr>
+          <td>${d.time}</td>
+          <td>${d.raw.toFixed(1)}</td>
+          <td>${d.adj.toFixed(1)}</td>
+          <td><span class="badge ${d.st}">${d.st}</span></td>
+        </tr>`;
+      }
+      html += '</tbody></table>';
+      document.getElementById('tableWrap').innerHTML = html;
+    }
+
+    function loadFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        document.getElementById('logInput').value = e.target.result;
+        analyzeLog();
+      };
+      reader.readAsText(file);
+    }
+
+    function loadSample() {
+      const sample = [
+        '3:58:51.645 "RAW:33.2,ADJ:35.7,ST:NORMAL"',
+        '3:58:52.645 "RAW:33.8,ADJ:36.3,ST:NORMAL"',
+        '3:58:53.645 "RAW:34.5,ADJ:37.0,ST:NORMAL"',
+        '3:58:54.645 "RAW:35.1,ADJ:37.6,ST:WARN"',
+        '3:58:55.645 "RAW:35.6,ADJ:38.1,ST:WARN"',
+        '3:58:56.645 "RAW:36.2,ADJ:38.7,ST:DANGER"',
+        '3:58:57.645 "RAW:35.9,ADJ:38.4,ST:WARN"',
+        '3:58:58.645 "RAW:35.0,ADJ:37.5,ST:NORMAL"'
+      ].join('\n');
+      document.getElementById('logInput').value = sample;
+      analyzeLog();
+    }
+
+    function clearAll() {
+      document.getElementById('logInput').value = '';
+      ['stCount','stAvg','stMax','stMin','stAlert'].forEach(id => {
+        document.getElementById(id).textContent = '-';
+      });
+      const canvas = document.getElementById('chart');
+      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      document.getElementById('tableWrap').innerHTML = '<div class="empty">ยังไม่มีข้อมูล กรุณาวาง Log หรือกด "จำลองข้อมูล"</div>';
+    }
+  </script>
+</body>
+</html>
